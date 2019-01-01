@@ -13,6 +13,6 @@
 
 Route::get('/', function () {
     return view('welcome');
-});
+})->name('home');
 
 Route::resource('api/prayers', 'PrayersController');
