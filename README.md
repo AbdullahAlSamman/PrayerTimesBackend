@@ -1,2 +1,1 @@
 # Gebetszeiten Restful API
-
