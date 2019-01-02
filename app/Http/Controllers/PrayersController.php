@@ -25,10 +25,10 @@ class PrayersController extends Controller
      * @param  int $id
      * @return \Illuminate\Http\Response
      */
-    public function show($id)
+    public function show($date)
     {
-        $prayer = Prayer::find($id);
-        if (empty($prayer))
+        $prayer = Prayer::where('sDate', $date)->get();
+        if ($prayer->isEmpty())
             return array('response' => 'No data available', 'success' => false);
         return response()->json($prayer);
 
