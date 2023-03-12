@@ -1,8 +1,8 @@
 <?php
 
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 
 class CreatePrayersTable extends Migration
 {
@@ -14,15 +14,7 @@ class CreatePrayersTable extends Migration
     public function up()
     {
         Schema::create('prayers', function (Blueprint $table) {
-            $table->increments('id');
-            $table->string('sDate');
-            $table->string('mDate');
-            $table->string('fajer');
-            $table->string('sunrise');
-            $table->string('duhr');
-            $table->string('asr');
-            $table->string('maghrib');
-            $table->string('isha');
+            $table->id();
             $table->timestamps();
         });
     }
