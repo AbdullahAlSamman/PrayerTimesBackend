@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\PrayerController;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
@@ -13,6 +15,9 @@ use Illuminate\Http\Request;
 |
 */
 
-Route::middleware('auth:api')->get('/user', function (Request $request) {
+Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
     return $request->user();
 });
+
+Route::get('/prayers', [PrayerController::class, 'index']);
+Route::get('/prayer/{date}', [PrayerController::class, 'show']);
