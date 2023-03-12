@@ -2,14 +2,15 @@
 
 namespace App\Http\Controllers;
 
-use App\Prayer;
+use App\Models\Prayer;
+use Illuminate\Http\Response;
 
-class PrayersController extends Controller
+class PrayerController extends Controller
 {
     /**
      * Display a listing of the resource.
      *
-     * @return \Illuminate\Http\Response
+     * @return Response
      */
     public function index()
     {
@@ -20,12 +21,12 @@ class PrayersController extends Controller
     }
 
     /**
-     * Display the specified resource.
+     * Display the specified resource.php
      *
-     * @param  int $id
-     * @return \Illuminate\Http\Response
+     * @param string $date
+     * @return Response
      */
-    public function show($date)
+    public function show(string $date)
     {
         $prayer = Prayer::where('sDate', $date)->get();
         if ($prayer->isEmpty())
