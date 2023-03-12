@@ -21,3 +21,4 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
 
 Route::get('/prayers', [PrayerController::class, 'index']);
 Route::get('/prayer/{date}', [PrayerController::class, 'show']);
+Route::get('/prayer/nested/{date}', [PrayerController::class, 'getPrayer']);
