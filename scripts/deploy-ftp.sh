@@ -11,6 +11,11 @@
 #   $FTP_APP_DIR-prev    previous release, kept for rollback
 #   $FTP_WEB_DIR         web root (build/public goes here)
 #
+# vendor/ is about 95% of the upload. When its marker (vendor/.deploy-hash, a hash of composer.json and
+# composer.lock) matches the live one, it is not uploaded: the live vendor/ is renamed into the new
+# release at swap time, like storage/. Rollback hands it back. Otherwise it is uploaded to
+# $FTP_APP_DIR-vendor first, which a cancelled or timed-out run resumes, and renamed in at swap time.
+#
 # Required env: FTP_HOST FTP_USER FTP_PASS FTP_APP_DIR FTP_WEB_DIR SITE_URL DEPLOY_TOKEN
 # Optional env: FTP_CONNECTIONS=3 (max FTP connections, hosts often allow only 5), FTP_FORCE_TLS=1 (require explicit FTPS), FTP_INSECURE_TLS=1 (skip cert check)
 set -euo pipefail
@@ -75,13 +80,31 @@ smoke_test() {
   return 1
 }
 
+reused_vendor=0 # set to 1 when this run moves the live vendor/ into the new release
+
 rollback() {
   echo "Rolling back to the previous release"
+  if [ "$reused_vendor" = 1 ] && ! exists "$PREV" && exists "$APP" && exists "$NEXT"; then
+    # The swap stopped before the live folder was renamed: hand back what was already moved into -next.
+    local back="" item
+    for item in .env vendor storage; do
+      if exists "$NEXT/$item" && ! exists "$APP/$item"; then
+        back+="mv \"$NEXT/$item\" \"$APP/$item\""$'\n'
+      fi
+    done
+    back+="rm -r -f \"$NEXT\""$'\n'
+    ftp <<<"$back"
+    return 0
+  fi
   exists "$PREV" || { echo "No previous release ($PREV) to roll back to" >&2; return 1; }
   local cmds=""
   if exists "$APP"; then
     # Normal case: the new release is live. Hand .env and storage back, then swap folders.
     exists "$APP/.env" && cmds+="mv \"$APP/.env\" \"$PREV/.env\""$'\n'
+    # A release that reused the live vendor/ took it from the previous one.
+    if ! exists "$PREV/vendor" && exists "$APP/vendor"; then
+      cmds+="mv \"$APP/vendor\" \"$PREV/vendor\""$'\n'
+    fi
     if exists "$APP/storage"; then
       cmds+="rm -r -f \"$PREV/storage\""$'\n'"mv \"$APP/storage\" \"$PREV/storage\""$'\n'
     fi
@@ -89,6 +112,9 @@ rollback() {
   elif exists "$NEXT"; then
     # The swap stopped half way: the new release is still in -next and holds .env and storage.
     exists "$NEXT/.env" && cmds+="mv \"$NEXT/.env\" \"$PREV/.env\""$'\n'
+    if ! exists "$PREV/vendor" && exists "$NEXT/vendor"; then
+      cmds+="mv \"$NEXT/vendor\" \"$PREV/vendor\""$'\n'
+    fi
     if exists "$NEXT/storage"; then
       cmds+="rm -r -f \"$PREV/storage\""$'\n'"mv \"$NEXT/storage\" \"$PREV/storage\""$'\n'
     fi
@@ -125,6 +151,48 @@ exists "$APP/.env" || {
   exit 1
 }
 
+local_hash=$(tr -d '[:space:]' <build/app/vendor/.deploy-hash)
+
+# fetch_marker <remote file>: prints the trimmed content, or nothing if the file is missing.
+# Only fetched if it exists: lftp's "cat" on a missing file can hang with cmd:fail-exit.
+fetch_marker() {
+  exists "$1" || return 0
+  local dir
+  dir=$(mktemp -d)
+  ftp <<<"get -O \"$dir\" \"$1\"" >/dev/null 2>&1 && tr -d '[:space:]' <"$dir/$(basename "$1")" || true
+  rm -rf "$dir"
+}
+
+STAGE="$APP-vendor" # vendor/ being uploaded; resumable across runs, moved into the release at swap time
+staged_vendor=0
+if [ -n "$local_hash" ] && [ "$(fetch_marker "$APP/vendor/.deploy-hash")" = "$local_hash" ] && exists "$APP/vendor/autoload.php"; then
+  echo "vendor/ unchanged on the server: reusing it (not uploading it)"
+  reused_vendor=1
+else
+  # .staging-hash says which vendor/ the folder is filling up with, .deploy-hash (uploaded last) says it is
+  # complete. A run that was cancelled or timed out resumes where it stopped instead of starting over.
+  if [ "$(fetch_marker "$STAGE/.staging-hash")" != "$local_hash" ]; then
+    echo "vendor/ is new or changed: uploading it to $STAGE"
+    ftp <<<"rm -r -f \"$STAGE\""
+    ftp <<<"mkdir -p \"$STAGE\""$'\n'"put -O \"$STAGE\" build/app/vendor/.deploy-hash -o .staging-hash"
+  elif [ "$(fetch_marker "$STAGE/.deploy-hash")" = "$local_hash" ]; then
+    echo "vendor/ already uploaded to $STAGE by an earlier run"
+  else
+    echo "Resuming the vendor/ upload to $STAGE"
+  fi
+  if [ "$(fetch_marker "$STAGE/.deploy-hash")" != "$local_hash" ]; then
+    # Same hash means same content, so files that already match by size are skipped.
+    ftp <<EOF
+mirror -R --ignore-time --parallel=2 --no-perms --verbose=1 --exclude-glob .deploy-hash build/app/vendor "$STAGE"
+put -O "$STAGE" build/app/vendor/.deploy-hash
+EOF
+  fi
+  staged_vendor=1
+fi
+# vendor/ never goes through the release upload: it is renamed into place at swap time.
+rm -rf build/vendor-skipped
+mv build/app/vendor build/vendor-skipped
+
 echo "Uploading release to $NEXT (site stays live)"
 ftp <<EOF
 rm -r -f "$NEXT"
@@ -146,6 +214,9 @@ swap+="mkdir -p -f \"$NEXT/storage/framework/sessions\""$'\n'
 swap+="mkdir -p -f \"$NEXT/storage/framework/views\""$'\n'
 swap+="chmod -R 775 \"$NEXT/storage\""$'\n'
 swap+="mv \"$APP/.env\" \"$NEXT/.env\""$'\n'
+# Last step before the folder rename keeps the window without a vendor/ as short as possible.
+[ "$reused_vendor" = 1 ] && swap+="mv \"$APP/vendor\" \"$NEXT/vendor\""$'\n'
+[ "$staged_vendor" = 1 ] && swap+="mv \"$STAGE\" \"$NEXT/vendor\""$'\n'
 swap+="mv \"$APP\" \"$PREV\""$'\n'
 swap+="mv \"$NEXT\" \"$APP\""$'\n'
 # Web-root files last: index.php only changes on the first deploy, css and favicon can change.

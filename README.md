@@ -53,6 +53,11 @@ How it works (the site stays live until the final swap, which takes a couple of 
 1. Test (`php artisan test`, Pint), then `scripts/build-release.sh` builds `vendor/` with `composer --no-dev`.
 2. `scripts/deploy-ftp.sh` uploads to `<app>-next/`, then renames: `<app>` becomes `<app>-prev`
    and `<app>-next` becomes `<app>`. `.env` and `storage/` move across so they are never overwritten.
+   `vendor/` is about 95% of the files. It carries a marker (`vendor/.deploy-hash`, a hash of
+   `composer.json` and `composer.lock`). When the marker matches the live one, `vendor/` is not
+   uploaded: the live `vendor/` is renamed into the new release too, and a rollback hands it back.
+   Any change to `composer.json` or `composer.lock` uploads `vendor/` in full once, to `<app>-vendor/`.
+   If that run is cancelled or times out, the next run resumes the upload where it stopped.
 3. It calls `POST /_deploy/migrate` with the deploy token. That runs `php artisan migrate --force`
    and clears caches, which is how migrations run without SSH.
 4. It checks `/up` and `/api/prayers`. If the migration call or the check fails, it swaps the
@@ -91,8 +96,10 @@ and a rollback does not undo migrations.
 
 Plain FTP sends the password unencrypted; use FTPS if AwardSpace offers it for your account.
 
-The first upload sends about 6,000 files (40 MB) and can take a while; later deploys take the
-same time because the whole release is replaced, but the site keeps serving during the upload.
+The first upload (and any deploy where `composer.json` or `composer.lock` changed) sends about
+6,000 files (40 MB) and can take a while. Other deploys upload only the app code (about 50 files),
+because the live `vendor/` is reused. To force a full `vendor/` upload, bump `vendor-v1` in
+`scripts/build-release.sh`. The site keeps serving during every upload.
 The scripts were tested end to end against a local FTP server and PHP server (deploy, wrong-token
 rollback, manual rollback, `.env` and `storage/` kept); they have not run against AwardSpace itself.
 

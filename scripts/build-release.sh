@@ -20,7 +20,15 @@ git ls-files -z --cached --others --exclude-standard | rsync -a --from0 --files-
 mkdir -p build/app/storage/app/public build/app/storage/framework/{cache/data,sessions,views} \
          build/app/storage/logs build/app/bootstrap/cache
 
-composer install --working-dir=build/app --no-dev --optimize-autoloader --no-interaction --no-progress --prefer-dist
+# Optimized autoloading is switched off in the build copy of composer.json (it is on in the source): it would write this app's own classes into vendor/composer/autoload_classmap.php,
+# and deploy-ftp.sh reuses the server's vendor/ when it is unchanged, so vendor/ must depend only on
+# composer.json and composer.lock. App classes load through PSR-4 instead.
+composer config --working-dir=build/app optimize-autoloader false
+composer install --working-dir=build/app --no-dev --no-interaction --no-progress --prefer-dist
+
+# Marker deploy-ftp.sh compares with the live one to decide whether vendor/ must be uploaded again.
+# Bump the version string to force a full vendor/ upload.
+{ echo "vendor-v1"; cat composer.json composer.lock; } | shasum -a 256 | cut -d' ' -f1 > build/app/vendor/.deploy-hash
 
 rsync -a public/ build/public/
 # The web root and the app live in different folders on the server.
