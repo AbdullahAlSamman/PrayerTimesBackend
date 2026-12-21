@@ -2,24 +2,27 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Small Laravel 8 JSON API serving prayer times (PHP ^7.3|^8.0, MySQL). API-only: `package.json`/`webpack.mix.js` are stock scaffolding. Sanctum is installed but only used by the stock `/api/user` route.
+Laravel 12 backend for the Prayer Times Android app (PHP ^8.2, MySQL): a read-only JSON API plus a landing page. Deployed to free shared hosting (AwardSpace) with no SSH, so `vendor/` is uploaded by FTP and there is no Node build step.
 
 ## Commands
 
-- Setup: `composer install && cp .env.example .env && php artisan key:generate`
+- Setup: `composer setup`
 - Serve: `php artisan serve`
-- Tests: `php artisan test` (or `vendor/bin/phpunit`). Single test: `php artisan test --filter=ExampleTest` or `vendor/bin/phpunit tests/Feature/ExampleTest.php`. Only stock ExampleTests exist; no test DB is configured (sqlite lines in `phpunit.xml` are commented out).
-- No lint script; `.styleci.yml` only (Laravel preset).
+- Tests: `php artisan test` (SQLite in memory; see `phpunit.xml`). Single test: `php artisan test --filter=PrayerApiTest`.
+- Style: `vendor/bin/pint`
+- Local PHP is Homebrew; Laravel 12 emits deprecations on PHP 8.6, so run tests with `php@8.4` (`/opt/homebrew/opt/php@8.4/bin/php artisan test`).
 
 ## Architecture
 
-- All endpoints live in `routes/api.php` (auto-prefixed `/api`) and are handled by `PrayerController` via the Eloquent `Prayer` model: `GET /prayers`, `GET /prayer/{date}`, `GET /prayer/nested/{date}`.
-- `show` returns the flat DB rows; `getPrayer` (`/prayer/nested/{date}`) reshapes one row into `{id, sDate, mDate, prayers: {fajer, sunrise, duhr, asr, maghrib, isha}}`.
+- API: `routes/api.php` (auto-prefixed `/api`, registered in `bootstrap/app.php`) -> `PrayerController` -> `Prayer` model. Endpoints: `GET /prayers`, `GET /prayer/{date}`, `GET /prayer/nested/{date}`.
+- Web: `routes/web.php` serves `/` (resources/views/home.blade.php) and `/privacy`. Copy lives in `config/site.php`; CSS is hand-written in `public/css/site.css`.
+- **API paths and JSON shapes are a contract with installed Android clients. Do not change them; add new endpoints instead.**
 - "Not found" returns HTTP 200 with `{response: 'No data available', success: false}`, not a 404. Keep new endpoints consistent.
-- `{date}` is matched verbatim against the `sDate` column (`where('sDate', $date)`); the format is defined by the data, not validated in code.
+- `{date}` is matched verbatim against `sDate`; the format is defined by the data, not validated in code.
 
 ## Gotchas
 
-- **Schema is not in the migrations.** `database/migrations/2021_10_18_101322_create_prayers_table.php` only creates `id` + timestamps. The real columns (`sDate`, `mDate`, `fajer`, `sunrise`, `duhr`, `asr`, `maghrib`, `isha`) come from an externally loaded SQL dump (see commit "database sql file"; not tracked in git). `php artisan migrate` alone yields an unusable table.
-- `.env.example` defaults to MySQL db `prayerapi`, user `root`, empty password.
+- **The real schema comes from an external SQL dump (not in git).** Migrations only create `id` + timestamps, then add any missing prayer columns (`sDate`, `mDate`, `fajer`, `sunrise`, `duhr`, `asr`, `maghrib`, `isha`) as nullable strings. That second migration is a no-op on production; do not make it alter existing columns.
+- Sanctum/auth, sessions, cache and queues are unused (`.env.example` uses file/sync drivers so no extra tables are needed). The old stock `/api/user` route was removed.
+- `config/site.php` values marked TODO are placeholders pending real app details; the privacy page is a draft.
 - Default branch is `develop`; features are merged via merge requests (GitLab-style).
