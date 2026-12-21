@@ -45,7 +45,8 @@ Anything marked `TODO` is a placeholder. The privacy policy text in
 
 Goal: under 15 minutes of downtime. The slow part (uploading `vendor/`) happens while the old site
 keeps running; only the cutover causes an outage. No database migration is needed, because the
-new migration does nothing when the prayer columns already exist.
+prayer-columns migration does nothing when the columns already exist. The cache-table migration
+only matters if you switch to `CACHE_STORE=database`.
 
 ### Before cutover (old site stays live)
 
@@ -79,8 +80,21 @@ the new site has run cleanly for a day.
 ## Files in `storage/`
 
 - `storage/framework/views/`: compiled Blade templates, a handful of files.
-- `storage/framework/cache/data/`: rate-limit counters (60 requests/minute per IP), one small file
-  per client per minute. Laravel does not delete expired ones, so clear this folder now and then on
-  shared hosting. `CACHE_STORE=database` (with a cache table) avoids the files if inode limits bite.
+- `storage/framework/cache/data/`: rate-limit counters (60 requests/minute per IP), two small files
+  per client IP, reused on each new window. Laravel does not delete the ones for IPs that never come
+  back, so clear this folder now and then on shared hosting. To avoid the files, set `CACHE_STORE=database`
+  in `.env` and create the table once. Without SSH, run this in phpMyAdmin (same as the
+  `create_cache_table` migration):
+
+  ```sql
+  CREATE TABLE `cache` (`key` varchar(255) NOT NULL PRIMARY KEY, `value` mediumtext NOT NULL,
+    `expiration` bigint NOT NULL, KEY `cache_expiration_index` (`expiration`));
+  CREATE TABLE `cache_locks` (`key` varchar(255) NOT NULL PRIMARY KEY, `owner` varchar(255) NOT NULL,
+    `expiration` bigint NOT NULL, KEY `cache_locks_expiration_index` (`expiration`));
+  ```
+
+  Laravel never deletes expired cache rows, so the app does it: about 1 API request in 200 runs
+  one `DELETE` on expired rows (`AppServiceProvider::pruneExpiredCacheRows`). No cron or MySQL event
+  is needed. The default stays `CACHE_STORE=file`.
 - `storage/logs/`: one file per day (`LOG_STACK=daily`), errors only. Delete old ones occasionally.
 - Sessions are unused, so `SESSION_DRIVER=array` writes no session files.
