@@ -43,13 +43,10 @@ Anything marked `TODO` is a placeholder. The privacy policy text in
 
 ## Automated deploy (GitHub Actions)
 
-Pushing a version tag, or pressing **Run workflow** on the Deploy workflow, tests the code, builds
-a release, uploads it over FTP, runs migrations, checks the site and rolls back by itself if
-anything fails. `ci.yml` also runs tests and Pint on every pull request.
-
-```bash
-git tag v1.2.0 && git push origin v1.2.0      # or: Actions > Deploy > Run workflow
-```
+Pressing **Run workflow** on the Deploy workflow (Actions tab) tests the code, builds a release,
+uploads it over FTP, runs migrations, checks the site and rolls back by itself if anything fails.
+It is manual only: nothing deploys on push or tag. The target defaults to `staging`; choose
+`production` only when you are ready. `ci.yml` also runs tests and Pint on every pull request.
 
 How it works (the site stays live until the final swap, which takes a couple of seconds):
 
@@ -76,8 +73,9 @@ and a rollback does not undo migrations.
    root first. The automatic rollback only swaps app folders back and cannot restore the old
    web-root files, so recovering from a failed first cutover is manual: restore the backup and
    switch PHP back. Deploying to an empty staging subdomain first avoids this risk.
-3. In GitHub: Settings > Environments. Create `staging` (your test subdomain) and `production`
-   (the live site). Optionally add yourself as a required reviewer on `production`.
+3. In GitHub: Settings > Environments. Create `staging` (your test subdomain) first. Create
+   `production` (the live site) only when you are ready to publish there, optionally with yourself
+   as a required reviewer.
 4. Add these to **each** environment, with that site's own folders and URL:
 
 | Kind | Name | Example |
@@ -102,8 +100,8 @@ rollback, manual rollback, `.env` and `storage/` kept); they have not run agains
 
 Point `staging` at the test subdomain's web root and its own app folder (for example
 `FTP_APP_DIR=prayer-app-test`, `SITE_URL=https://test.your-domain.example`), and give it its own
-`.env` and `DEPLOY_TOKEN`. **Run > Run workflow** deploys to staging by default. A version tag
-deploys to `production`.
+`.env` and `DEPLOY_TOKEN`. **Run workflow** deploys to staging by default. Set up the `production`
+environment only when you are ready to publish there (or publish by hand, see below).
 
 Staging shares the live database, so a staging deploy runs migrations on live data:
 - Migrations are additive and guarded, and the old app ignores new tables, so the live site is
