@@ -29,9 +29,8 @@ DROP EVENT IF EXISTS `cache_cap_1000`;
 CREATE EVENT `cache_cap_1000`
 ON SCHEDULE EVERY 10 MINUTE
 DO
-BEGIN
-  DELETE FROM `cache` WHERE `expiration` <= UNIX_TIMESTAMP();
-  DELETE FROM `cache` WHERE `key` NOT IN (
-    SELECT `key` FROM (SELECT `key` FROM `cache` ORDER BY `expiration` DESC LIMIT 1000) AS newest
-  );
-END;
+  DELETE FROM `cache`
+  WHERE `expiration` <= UNIX_TIMESTAMP()
+     OR `key` NOT IN (
+       SELECT `key` FROM (SELECT `key` FROM `cache` ORDER BY `expiration` DESC LIMIT 1000) AS newest
+     );
