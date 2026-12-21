@@ -103,9 +103,19 @@ fi
 
 [ -d build/app ] && [ -d build/public ] || { echo "Run scripts/build-release.sh first" >&2; exit 1; }
 
-echo "Checking the server"
+echo "Checking the server (FTP_APP_DIR=$APP)"
 exists "$APP/.env" || {
   echo "$APP/.env not found on the server. Create the folder and upload .env (with DEPLOY_TOKEN) once before the first deploy." >&2
+  echo "--- diagnostics: what the CI login sees ---" >&2
+  echo "FTP login directory:" >&2
+  ftp <<<"pwd" >&2 || true
+  echo "Contents of the login directory:" >&2
+  ftp <<<"cls -1 ." >&2 || true
+  echo "Contents of $APP (empty or error = folder missing or wrong path):" >&2
+  ftp <<<"cls -1 -a \"$APP\"" >&2 || true
+  echo "Contents of $(dirname "$APP"):" >&2
+  ftp <<<"cls -1 -a \"$(dirname "$APP")\"" >&2 || true
+  echo "FTP_APP_DIR must be a folder (not the .env file) and is relative to the login directory above." >&2
   exit 1
 }
 
