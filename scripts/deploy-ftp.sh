@@ -12,7 +12,7 @@
 #   $FTP_WEB_DIR         web root (build/public goes here)
 #
 # Required env: FTP_HOST FTP_USER FTP_PASS FTP_APP_DIR FTP_WEB_DIR SITE_URL DEPLOY_TOKEN
-# Optional env: FTP_FORCE_TLS=1 (require explicit FTPS), FTP_INSECURE_TLS=1 (skip cert check)
+# Optional env: FTP_CONNECTIONS=3 (max FTP connections, hosts often allow only 5), FTP_FORCE_TLS=1 (require explicit FTPS), FTP_INSECURE_TLS=1 (skip cert check)
 set -euo pipefail
 
 mode="${1:-deploy}"
@@ -35,6 +35,8 @@ ftp() {
     echo "set net:max-retries 3"
     echo "set net:timeout 30"
     echo "set net:reconnect-interval-base 5"
+    # The host allows only 5 connections per login; stay well below it (mirror parallelism included).
+    echo "set net:connection-limit ${FTP_CONNECTIONS:-3}"
     echo "set ftp:ssl-allow yes"
     [ "${FTP_FORCE_TLS:-0}" = 1 ] && echo "set ftp:ssl-force yes"
     [ "${FTP_INSECURE_TLS:-0}" = 1 ] && echo "set ssl:verify-certificate no"
@@ -126,7 +128,7 @@ exists "$APP/.env" || {
 echo "Uploading release to $NEXT (site stays live)"
 ftp <<EOF
 rm -r -f "$NEXT"
-mirror -R --parallel=4 --no-perms --verbose=1 build/app "$NEXT"
+mirror -R --parallel=2 --no-perms --verbose=1 build/app "$NEXT"
 chmod -R 775 "$NEXT/storage" "$NEXT/bootstrap/cache"
 EOF
 
