@@ -41,7 +41,62 @@ and the `SITE_*` values in `.env`; styling is plain CSS in `public/css/site.css`
 Anything marked `TODO` is a placeholder. The privacy policy text in
 `resources/views/privacy.blade.php` is a draft and must be replaced before publishing the app.
 
-## Deploying to shared hosting without SSH (e.g. AwardSpace)
+## Automated deploy (GitHub Actions)
+
+Pushing a version tag, or pressing **Run workflow** on the Deploy workflow, tests the code, builds
+a release, uploads it over FTP, runs migrations, checks the site and rolls back by itself if
+anything fails. `ci.yml` also runs tests and Pint on every pull request.
+
+```bash
+git tag v1.2.0 && git push origin v1.2.0      # or: Actions > Deploy > Run workflow
+```
+
+How it works (the site stays live until the final swap, which takes a couple of seconds):
+
+1. Test (`php artisan test`, Pint), then `scripts/build-release.sh` builds `vendor/` with `composer --no-dev`.
+2. `scripts/deploy-ftp.sh` uploads to `<app>-next/`, then renames: `<app>` becomes `<app>-prev`
+   and `<app>-next` becomes `<app>`. `.env` and `storage/` move across so they are never overwritten.
+3. It calls `POST /_deploy/migrate` with the deploy token. That runs `php artisan migrate --force`
+   and clears caches, which is how migrations run without SSH.
+4. It checks `/up` and `/api/prayers`. If the migration call or the check fails, it swaps the
+   previous release back and the job fails.
+5. To roll back later: Actions > Deploy > Run workflow > action `rollback` (one release back).
+
+**Write migrations so they are safe for the old code too** (add columns or tables, never rename or
+drop in the same release). The new code is live for a few seconds before the migration finishes,
+and a rollback does not undo migrations.
+
+### One-time setup
+
+1. On the server, create the app folder (for example `prayer-app`, next to the web root folder)
+   and upload a production `.env` into it: your MySQL credentials, `APP_KEY`, `APP_URL`, and
+   `DEPLOY_TOKEN` (`openssl rand -hex 32`). The deploy refuses to run without `prayer-app/.env`.
+2. Set PHP to 8.3 or newer in the hosting panel. The old Laravel 8 app stops working on current
+   PHP, so the first deploy is the cutover. Back up the web root first; a rollback restores the
+   app folder but not the old web-root `index.php`.
+3. In GitHub: Settings > Environments > New environment `production`. Optionally add yourself as
+   a required reviewer so every deploy waits for your approval.
+4. Add these to that environment:
+
+| Kind | Name | Example |
+|---|---|---|
+| secret | `FTP_HOST` | `ftp.example.com` (add `:port` if not 21) |
+| secret | `FTP_USER`, `FTP_PASS` | your FTP login (avoid `"` and `\` in the password) |
+| secret | `DEPLOY_TOKEN` | the same value as in the server `.env` |
+| variable | `FTP_APP_DIR` | `prayer-app` (relative to the FTP login folder) |
+| variable | `FTP_WEB_DIR` | the web root folder, for example `public_html` |
+| variable | `APP_PATH_FROM_WEB` | path from the web root to the app folder, for example `../prayer-app` |
+| variable | `SITE_URL` | `https://your-domain.example` |
+| variable | `FTP_FORCE_TLS` | `1` if the host supports FTPS (recommended); leave empty otherwise |
+
+Plain FTP sends the password unencrypted; use FTPS if AwardSpace offers it for your account.
+
+The first upload sends about 6,000 files (40 MB) and can take a while; later deploys take the
+same time because the whole release is replaced, but the site keeps serving during the upload.
+The scripts were tested end to end against a local FTP server and PHP server (deploy, wrong-token
+rollback, manual rollback, `.env` and `storage/` kept); they have not run against AwardSpace itself.
+
+## Deploying by hand (shared hosting without SSH)
 
 Goal: under 15 minutes of downtime. The slow part (uploading `vendor/`) happens while the old site
 keeps running; only the cutover causes an outage. No database migration is needed, because the
