@@ -1,12 +1,18 @@
 name: Deploy
 
-# Runs when you push a version tag (git tag v1.2.0 && git push origin v1.2.0), or from the
-# Actions tab with "Run workflow". The `production` environment can require your approval first.
+# Version tag (git tag v1.2.0 && git push origin v1.2.0) deploys to production.
+# Actions tab > "Run workflow" deploys the chosen branch to staging (default) or production, or
+# rolls back. Each GitHub environment has its own FTP folders and URL, and can require approval.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
     inputs:
+      target:
+        description: which site to deploy to
+        type: choice
+        options: [staging, production]
+        default: staging
       action:
         description: deploy the selected ref, or roll back to the previous release
         type: choice
@@ -18,13 +24,13 @@ permissions:
 
 # Never run two deploys at once, and never cancel one halfway through the swap.
 concurrency:
-  group: production-deploy
+  group: deploy-${{ inputs.target || 'production' }}
   cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    environment: production
+    environment: ${{ inputs.target || 'production' }}
     timeout-minutes: 60
     env:
       FTP_HOST: ${{ secrets.FTP_HOST }}
