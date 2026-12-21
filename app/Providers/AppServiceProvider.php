@@ -39,7 +39,8 @@ class AppServiceProvider extends ServiceProvider
 
     /**
      * Laravel never deletes expired rows of the database cache store, so on shared hosting
-     * without cron or MySQL events we clear them ourselves on roughly 1 request in 200.
+     * without cron or MySQL events we clear them ourselves on roughly 1 request in 200,
+     * and also trim the table to cache.max_rows rows.
      * Does nothing for other cache drivers and never lets a cleanup error break a request.
      */
     public function pruneExpiredCacheRows(int $odds = self::CACHE_PRUNE_ODDS): void
@@ -51,10 +52,22 @@ class AppServiceProvider extends ServiceProvider
         try {
             $store = config('cache.stores.database');
 
-            DB::connection($store['connection'] ?? null)
-                ->table($store['table'])
-                ->where('expiration', '<=', time())
-                ->delete();
+            $table = DB::connection($store['connection'] ?? null)->table($store['table']);
+
+            (clone $table)->where('expiration', '<=', time())->delete();
+
+            // Hard cap: keep only the newest rows, deleting the excess (one batch per run).
+            $max = max(1, (int) config('cache.max_rows', 1000));
+            $excess = (clone $table)
+                ->orderByDesc('expiration')
+                ->orderBy('key')
+                ->offset($max)
+                ->limit(1000)
+                ->pluck('key');
+
+            if ($excess->isNotEmpty()) {
+                $table->whereIn('key', $excess->all())->delete();
+            }
         } catch (Throwable $e) {
             report($e);
         }

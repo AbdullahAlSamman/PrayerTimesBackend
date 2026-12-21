@@ -17,6 +17,9 @@ return [
 
     'default' => env('CACHE_STORE', 'database'),
 
+    // Most rows the database cache table may hold; the excess is deleted by AppServiceProvider.
+    'max_rows' => (int) env('CACHE_MAX_ROWS', 1000),
+
     /*
     |--------------------------------------------------------------------------
     | Cache Stores

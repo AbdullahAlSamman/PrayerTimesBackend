@@ -36,6 +36,24 @@ class CachePruneTest extends TestCase
         $this->assertSame(['live'], DB::table('cache')->pluck('key')->all());
     }
 
+    public function test_trims_cache_table_to_max_rows_keeping_newest(): void
+    {
+        config(['cache.default' => 'database', 'cache.max_rows' => 1000]);
+        $rows = [];
+        for ($i = 1; $i <= 1100; $i++) {
+            $rows[] = ['key' => "k$i", 'value' => 's:1:"x";', 'expiration' => time() + 1000 + $i];
+        }
+        foreach (array_chunk($rows, 200) as $chunk) {
+            DB::table('cache')->insert($chunk);
+        }
+
+        $this->provider()->pruneExpiredCacheRows(1);
+
+        $this->assertSame(1000, DB::table('cache')->count());
+        $this->assertSame(0, DB::table('cache')->where('key', 'k1')->count());
+        $this->assertSame(1, DB::table('cache')->where('key', 'k1100')->count());
+    }
+
     public function test_leaves_rows_alone_for_other_cache_drivers(): void
     {
         config(['cache.default' => 'array']);
