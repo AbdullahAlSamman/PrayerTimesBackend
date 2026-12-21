@@ -1,11 +1,11 @@
 # Prayer Times
 
-Laravel 12 backend for the Prayer Times Android app: a small read-only JSON API plus a landing page.
+Laravel 13 backend for the Prayer Times Android app: a small read-only JSON API plus a landing page.
 
 ## Requirements
 
-- PHP 8.2 or newer (`pdo_mysql`, `mbstring`, `openssl`, `ctype`, `json`)
-- MySQL
+- PHP 8.3 or newer (`pdo_mysql`, `mbstring`, `openssl`, `ctype`, `json`)
+- MySQL 8.0
 - Composer (local machine only; not needed on the server if you upload `vendor/`)
 
 ## Local setup
@@ -42,13 +42,33 @@ Anything marked `TODO` is a placeholder. The privacy policy text in
 
 ## Deploying to shared hosting without SSH (e.g. AwardSpace)
 
-1. Select PHP 8.2+ for the site in the hosting control panel.
-2. Locally run `composer install --no-dev --optimize-autoloader`. The lockfile is resolved
-   against PHP 8.2, so the uploaded `vendor/` runs on 8.2 and newer.
-3. Upload the whole project by FTP to a folder **outside** the web root, and the contents of
-   `public/` into the web root.
-4. In the web root's `index.php`, change the two `__DIR__.'/../...'` paths to point at the
-   uploaded project folder.
-5. Create `.env` on the server from `.env.example`: `APP_ENV=production`, `APP_DEBUG=false`,
-   your `APP_KEY`, the MySQL credentials and `APP_URL`. Make `storage/` and `bootstrap/cache/` writable.
-6. Never leave `.env` inside the web root.
+Goal: under 15 minutes of downtime. The slow part (uploading `vendor/`) happens while the old site
+keeps running; only the cutover causes an outage. No database migration is needed, because the
+new migration does nothing when the prayer columns already exist.
+
+### Before cutover (old site stays live)
+
+1. Locally run `composer install --no-dev --optimize-autoloader`. The lockfile is resolved
+   against PHP 8.3, so the uploaded `vendor/` runs on 8.3 and newer.
+2. Upload the whole project by FTP to a **new folder outside the web root** (for example
+   `prayer-v2/`). Do not touch the web root yet.
+3. In that folder create `.env` from `.env.example`: `APP_ENV=production`, `APP_DEBUG=false`,
+   `APP_KEY`, the **same MySQL credentials the old site uses**, and `APP_URL`.
+   Make `storage/` and `bootstrap/cache/` writable.
+4. Prepare the new web-root files locally: the contents of `public/` with the two
+   `__DIR__.'/../...'` paths in `index.php` pointing at `prayer-v2/`.
+5. Check which PHP version the site runs now. The PHP version is a per-site setting, so
+   switching it to 8.3+ also affects the old Laravel 8 app. Treat the switch as part of the cutover.
+
+### Cutover (this is the downtime, a few minutes)
+
+1. Back up the current web root and `.env` (download a copy).
+2. Switch the site to PHP 8.3 or newer in the control panel.
+3. Replace the web-root files with the new `public/` contents.
+4. Check `/up`, `/`, `/api/prayers` and `/api/prayer/nested/<a known sDate>`.
+
+### Rollback (under 5 minutes)
+
+Restore the backed-up web-root files and switch PHP back to the old version. The database was
+never changed, so there is nothing to undo there. Keep the backup and the old app folder until
+the new site has run cleanly for a day.
