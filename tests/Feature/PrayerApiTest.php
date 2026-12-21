@@ -80,4 +80,15 @@ class PrayerApiTest extends TestCase
     {
         $this->getJson('/api/prayer/nested/1999-01-01')->assertOk()->assertExactJson(self::NOT_FOUND);
     }
+
+    public function test_api_is_rate_limited_to_60_requests_a_minute(): void
+    {
+        for ($i = 0; $i < 60; $i++) {
+            $this->getJson('/api/prayers')->assertOk();
+        }
+
+        $this->getJson('/api/prayers')
+            ->assertStatus(429)
+            ->assertHeader('X-RateLimit-Limit', 60);
+    }
 }
