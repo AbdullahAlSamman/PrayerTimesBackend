@@ -3,65 +3,62 @@
 namespace App\Http\Controllers;
 
 use App\Models\Prayer;
-use Illuminate\Http\Response;
+use Illuminate\Http\JsonResponse;
 
 class PrayerController extends Controller
 {
     /**
-     * Display a listing of the resource.
-     *
-     * @return Response
+     * All prayer rows, flat.
      */
-    public function index()
+    public function index(): JsonResponse
     {
-        $prayers = Prayer::all();
-        if ($prayers->isEmpty())
-            return array('response' => 'No data available', 'success' => false);
-        return response()->json($prayers);
+        return $this->respond(Prayer::all());
     }
 
     /**
-     * Display the specified resource.php
-     *
-     * @param string $date
-     * @return Response
+     * The flat row(s) whose sDate equals $date exactly.
      */
-    public function show(string $date)
+    public function show(string $date): JsonResponse
     {
-        $prayer = Prayer::where('sDate', $date)->get();
-        if ($prayer->isEmpty())
-            return array('response' => 'No data available', 'success' => false);
-        return response()->json($prayer);
-
+        return $this->respond(Prayer::where('sDate', $date)->get());
     }
 
     /**
-     * Display the specified resource.php
-     *
-     * @param string $date
-     * @return Response
+     * One row for $date, reshaped with the prayer times grouped under "prayers".
      */
-    public function getPrayer(string $date)
+    public function getPrayer(string $date): JsonResponse
     {
-        $prayer = Prayer::where('sDate', $date)->get();
-        $result = $prayer->first();
-        if ($prayer->isEmpty())
-            return array('response' => 'No data available', 'success' => false);
+        $prayer = Prayer::where('sDate', $date)->first();
 
-        return response()->json(
-            [
-                'id' => $result->id,
-                'sDate' => $result->sDate,
-                'mDate' => $result->mDate,
-                'prayers' => [
-                    'fajer' => $result->fajer,
-                    'sunrise'=> $result->sunrise,
-                    'duhr'=> $result->duhr,
-                    'asr'=> $result->asr,
-                    'maghrib'=> $result->maghrib,
-                    'isha'=> $result->isha,
-                ]
-            ]
-            );
+        if ($prayer === null) {
+            return $this->notFound();
+        }
+
+        return response()->json([
+            'id' => $prayer->id,
+            'sDate' => $prayer->sDate,
+            'mDate' => $prayer->mDate,
+            'prayers' => [
+                'fajer' => $prayer->fajer,
+                'sunrise' => $prayer->sunrise,
+                'duhr' => $prayer->duhr,
+                'asr' => $prayer->asr,
+                'maghrib' => $prayer->maghrib,
+                'isha' => $prayer->isha,
+            ],
+        ]);
+    }
+
+    private function respond($rows): JsonResponse
+    {
+        return $rows->isEmpty() ? $this->notFound() : response()->json($rows);
+    }
+
+    /**
+     * "Not found" is HTTP 200 with success=false: installed clients rely on this.
+     */
+    private function notFound(): JsonResponse
+    {
+        return response()->json(['response' => 'No data available', 'success' => false]);
     }
 }
