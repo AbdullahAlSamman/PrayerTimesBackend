@@ -1,0 +1,71 @@
+name: Deploy
+
+# Runs when you push a version tag (git tag v1.2.0 && git push origin v1.2.0), or from the
+# Actions tab with "Run workflow". The `production` environment can require your approval first.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      action:
+        description: deploy the selected ref, or roll back to the previous release
+        type: choice
+        options: [deploy, rollback]
+        default: deploy
+
+permissions:
+  contents: read
+
+# Never run two deploys at once, and never cancel one halfway through the swap.
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 60
+    env:
+      FTP_HOST: ${{ secrets.FTP_HOST }}
+      FTP_USER: ${{ secrets.FTP_USER }}
+      FTP_PASS: ${{ secrets.FTP_PASS }}
+      FTP_APP_DIR: ${{ vars.FTP_APP_DIR }}
+      FTP_WEB_DIR: ${{ vars.FTP_WEB_DIR }}
+      FTP_FORCE_TLS: ${{ vars.FTP_FORCE_TLS }}
+      APP_PATH_FROM_WEB: ${{ vars.APP_PATH_FROM_WEB }}
+      SITE_URL: ${{ vars.SITE_URL }}
+      DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer
+          coverage: none
+
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+      - name: Test before shipping
+        if: inputs.action != 'rollback'
+        run: |
+          composer install --no-interaction --no-progress --prefer-dist
+          cp .env.example .env && php artisan key:generate
+          vendor/bin/pint --test
+          php artisan test
+          rm .env
+          rm -rf vendor
+
+      - name: Build release
+        if: inputs.action != 'rollback'
+        run: scripts/build-release.sh
+
+      - name: Deploy (upload, swap, migrate, smoke test, auto-rollback)
+        if: inputs.action != 'rollback'
+        run: scripts/deploy-ftp.sh deploy
+
+      - name: Roll back to the previous release
+        if: inputs.action == 'rollback'
+        run: scripts/deploy-ftp.sh rollback
