@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Laravel 12 backend for the Prayer Times Android app (PHP ^8.2, MySQL): a read-only JSON API plus a landing page. Deployed to free shared hosting (AwardSpace) with no SSH, so `vendor/` is uploaded by FTP and there is no Node build step.
+Laravel 13 backend for the Prayer Times Android app (PHP ^8.3, MySQL 8.0): a read-only JSON API plus a landing page. Deployed to free shared hosting (AwardSpace) with no SSH, so `vendor/` is uploaded by FTP and there is no Node build step.
 
 ## Commands
 
@@ -10,7 +10,7 @@ Laravel 12 backend for the Prayer Times Android app (PHP ^8.2, MySQL): a read-on
 - Serve: `php artisan serve`
 - Tests: `php artisan test` (SQLite in memory; see `phpunit.xml`). Single test: `php artisan test --filter=PrayerApiTest`.
 - Style: `vendor/bin/pint`
-- Local PHP is Homebrew; Laravel 12 emits deprecations on PHP 8.6, so run tests with `php@8.4` (`/opt/homebrew/opt/php@8.4/bin/php artisan test`).
+- Local PHP is Homebrew (8.6). Run artisan quietly with `php -d display_errors=0 artisan ...` if dependency deprecations get noisy.
 
 ## Architecture
 
