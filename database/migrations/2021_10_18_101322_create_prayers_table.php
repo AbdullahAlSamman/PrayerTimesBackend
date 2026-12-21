@@ -8,6 +8,12 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Production's table came from an SQL dump imported by hand, so it may exist with no
+        // row in `migrations`. Never try to recreate it.
+        if (Schema::hasTable('prayers')) {
+            return;
+        }
+
         Schema::create('prayers', function (Blueprint $table) {
             $table->id();
             $table->timestamps();

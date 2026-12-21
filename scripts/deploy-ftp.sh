@@ -76,15 +76,23 @@ smoke_test() {
 rollback() {
   echo "Rolling back to the previous release"
   exists "$PREV" || { echo "No previous release ($PREV) to roll back to" >&2; return 1; }
-  ftp <<EOF
-rm -r -f "$APP-failed"
-mv "$APP/.env" "$PREV/.env"
-rm -r -f "$PREV/storage"
-mv "$APP/storage" "$PREV/storage"
-mv "$APP" "$APP-failed"
-mv "$PREV" "$APP"
-rm -r -f "$APP-failed"
-EOF
+  local cmds=""
+  if exists "$APP"; then
+    # Normal case: the new release is live. Hand .env and storage back, then swap folders.
+    exists "$APP/.env" && cmds+="mv \"$APP/.env\" \"$PREV/.env\""$'\n'
+    if exists "$APP/storage"; then
+      cmds+="rm -r -f \"$PREV/storage\""$'\n'"mv \"$APP/storage\" \"$PREV/storage\""$'\n'
+    fi
+    cmds+="rm -r -f \"$APP-failed\""$'\n'"mv \"$APP\" \"$APP-failed\""$'\n'
+  elif exists "$NEXT"; then
+    # The swap stopped half way: the new release is still in -next and holds .env and storage.
+    exists "$NEXT/.env" && cmds+="mv \"$NEXT/.env\" \"$PREV/.env\""$'\n'
+    if exists "$NEXT/storage"; then
+      cmds+="rm -r -f \"$PREV/storage\""$'\n'"mv \"$NEXT/storage\" \"$PREV/storage\""$'\n'
+    fi
+  fi
+  cmds+="mv \"$PREV\" \"$APP\""$'\n'"rm -r -f \"$APP-failed\" \"$NEXT\""$'\n'
+  ftp <<<"$cmds"
 }
 
 if [ "$mode" = rollback ]; then
@@ -109,21 +117,28 @@ chmod -R 775 "$NEXT/storage" "$NEXT/bootstrap/cache"
 EOF
 
 echo "Switching releases"
-ftp <<EOF
-rm -r -f "$PREV"
-mirror -R --no-perms build/public "$FTP_WEB_DIR"
-rm -r -f "$NEXT/storage"
-mv "$APP/storage" "$NEXT/storage"
-mkdir -p -f "$NEXT/storage/app"
-mkdir -p -f "$NEXT/storage/logs"
-mkdir -p -f "$NEXT/storage/framework/cache/data"
-mkdir -p -f "$NEXT/storage/framework/sessions"
-mkdir -p -f "$NEXT/storage/framework/views"
-chmod -R 775 "$NEXT/storage"
-mv "$APP/.env" "$NEXT/.env"
-mv "$APP" "$PREV"
-mv "$NEXT" "$APP"
-EOF
+# The server app folder may hold only .env on the very first deploy, so build the swap from what exists.
+swap=""
+swap+="rm -r -f \"$PREV\""$'\n'
+if exists "$APP/storage"; then
+  swap+="rm -r -f \"$NEXT/storage\""$'\n'"mv \"$APP/storage\" \"$NEXT/storage\""$'\n'
+fi
+swap+="mkdir -p -f \"$NEXT/storage/app\""$'\n'
+swap+="mkdir -p -f \"$NEXT/storage/logs\""$'\n'
+swap+="mkdir -p -f \"$NEXT/storage/framework/cache/data\""$'\n'
+swap+="mkdir -p -f \"$NEXT/storage/framework/sessions\""$'\n'
+swap+="mkdir -p -f \"$NEXT/storage/framework/views\""$'\n'
+swap+="chmod -R 775 \"$NEXT/storage\""$'\n'
+swap+="mv \"$APP/.env\" \"$NEXT/.env\""$'\n'
+swap+="mv \"$APP\" \"$PREV\""$'\n'
+swap+="mv \"$NEXT\" \"$APP\""$'\n'
+# Web-root files last: index.php only changes on the first deploy, css and favicon can change.
+swap+="mirror -R --no-perms build/public \"$FTP_WEB_DIR\""$'\n'
+if ! ftp <<<"$swap"; then
+  echo "Switching releases failed" >&2
+  rollback || echo "Automatic rollback failed; restore your web-root backup." >&2
+  exit 1
+fi
 
 echo "Running migrations"
 if ! out=$(call_site POST /_deploy/migrate); then

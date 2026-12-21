@@ -72,11 +72,13 @@ and a rollback does not undo migrations.
    and upload a production `.env` into it: your MySQL credentials, `APP_KEY`, `APP_URL`, and
    `DEPLOY_TOKEN` (`openssl rand -hex 32`). The deploy refuses to run without `prayer-app/.env`.
 2. Set PHP to 8.3 or newer in the hosting panel. The old Laravel 8 app stops working on current
-   PHP, so the first deploy is the cutover. Back up the web root first; a rollback restores the
-   app folder but not the old web-root `index.php`.
-3. In GitHub: Settings > Environments > New environment `production`. Optionally add yourself as
-   a required reviewer so every deploy waits for your approval.
-4. Add these to that environment:
+   PHP, so the first deploy to a site that still runs the old app is the cutover. Back up the web
+   root first. The automatic rollback only swaps app folders back and cannot restore the old
+   web-root files, so recovering from a failed first cutover is manual: restore the backup and
+   switch PHP back. Deploying to an empty staging subdomain first avoids this risk.
+3. In GitHub: Settings > Environments. Create `staging` (your test subdomain) and `production`
+   (the live site). Optionally add yourself as a required reviewer on `production`.
+4. Add these to **each** environment, with that site's own folders and URL:
 
 | Kind | Name | Example |
 |---|---|---|
@@ -96,12 +98,28 @@ same time because the whole release is replaced, but the site keeps serving duri
 The scripts were tested end to end against a local FTP server and PHP server (deploy, wrong-token
 rollback, manual rollback, `.env` and `storage/` kept); they have not run against AwardSpace itself.
 
+### Testing on a staging subdomain first
+
+Point `staging` at the test subdomain's web root and its own app folder (for example
+`FTP_APP_DIR=prayer-app-test`, `SITE_URL=https://test.your-domain.example`), and give it its own
+`.env` and `DEPLOY_TOKEN`. **Run > Run workflow** deploys to staging by default. A version tag
+deploys to `production`.
+
+Staging shares the live database, so a staging deploy runs migrations on live data:
+- Migrations are additive and guarded, and the old app ignores new tables, so the live site is
+  not affected. On the first run they add the `cache` and `cache_locks` tables.
+- Export the database from phpMyAdmin once before the first staging deploy.
+- Never put a destructive migration (drop or rename a column) in a release until staging and
+  production run the same code.
+- Check the subdomain's PHP setting. If you can set 8.6.1 there only, the live site keeps running
+  on its old PHP while you test.
+
 ## Deploying by hand (shared hosting without SSH)
 
 Goal: under 15 minutes of downtime. The slow part (uploading `vendor/`) happens while the old site
 keeps running; only the cutover causes an outage. No database migration is needed, because the
-prayer-columns migration does nothing when the columns already exist. The cache-table migration
-only matters if you switch to `CACHE_STORE=database`.
+create and prayer-columns migrations do nothing when the table and columns already exist. The
+cache-table migration only matters if you switch to `CACHE_STORE=database`.
 
 ### Before cutover (old site stays live)
 
@@ -128,8 +146,9 @@ only matters if you switch to `CACHE_STORE=database`.
 
 ### Rollback (under 5 minutes)
 
-Restore the backed-up web-root files and switch PHP back to the old version. The database was
-never changed, so there is nothing to undo there. Keep the backup and the old app folder until
+Restore the backed-up web-root files and switch PHP back to the old version. The prayer data was
+never changed. The only database change is the optional `cache` and `cache_locks` tables, which the
+old app ignores, so there is nothing to undo there. Keep the backup and the old app folder until
 the new site has run cleanly for a day.
 
 ## Files in `storage/`
