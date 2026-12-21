@@ -36,6 +36,7 @@ jobs:
       FTP_APP_DIR: ${{ vars.FTP_APP_DIR }}
       FTP_WEB_DIR: ${{ vars.FTP_WEB_DIR }}
       FTP_FORCE_TLS: ${{ vars.FTP_FORCE_TLS }}
+      FTP_INSECURE_TLS: ${{ vars.FTP_INSECURE_TLS }}
       APP_PATH_FROM_WEB: ${{ vars.APP_PATH_FROM_WEB }}
       SITE_URL: ${{ vars.SITE_URL }}
       DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}

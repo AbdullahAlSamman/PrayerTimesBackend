@@ -104,11 +104,15 @@ fi
 [ -d build/app ] && [ -d build/public ] || { echo "Run scripts/build-release.sh first" >&2; exit 1; }
 
 echo "Checking the server (FTP_APP_DIR=$APP)"
+# Fail early with the real reason (bad certificate, login, host) instead of a misleading ".env not found".
+ftp <<<"cls -1 ." >/dev/null || {
+  echo "Cannot list the FTP login directory; see the lftp error above (certificate? credentials? FTP_HOST?)." >&2
+  echo "A 'certificate is NOT trusted' error means the host uses a self-signed cert: set the FTP_INSECURE_TLS=1 variable." >&2
+  exit 1
+}
 exists "$APP/.env" || {
   echo "$APP/.env not found on the server. Create the folder and upload .env (with DEPLOY_TOKEN) once before the first deploy." >&2
   echo "--- diagnostics: what the CI login sees ---" >&2
-  echo "FTP login directory:" >&2
-  ftp <<<"pwd" >&2 || true
   echo "Contents of the login directory:" >&2
   ftp <<<"cls -1 ." >&2 || true
   echo "Contents of $APP (empty or error = folder missing or wrong path):" >&2
