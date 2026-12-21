@@ -13,6 +13,7 @@ Laravel 13 backend for the Prayer Times Android app: a small read-only JSON API 
 ```bash
 composer setup            # install, create .env, generate APP_KEY
 # edit .env: DB_DATABASE / DB_USERNAME / DB_PASSWORD
+# for local work also set APP_ENV=local, APP_DEBUG=true, LOG_LEVEL=debug
 php artisan serve
 php artisan test
 ```
@@ -52,8 +53,10 @@ new migration does nothing when the prayer columns already exist.
    against PHP 8.3, so the uploaded `vendor/` runs on 8.3 and newer.
 2. Upload the whole project by FTP to a **new folder outside the web root** (for example
    `prayer-v2/`). Do not touch the web root yet.
-3. In that folder create `.env` from `.env.example`: `APP_ENV=production`, `APP_DEBUG=false`,
-   `APP_KEY`, the **same MySQL credentials the old site uses**, and `APP_URL`.
+3. In that folder create `.env` from `.env.example`. The example is already production-safe
+   (`APP_ENV=production`, `APP_DEBUG=false`, `LOG_LEVEL=error`, daily log files,
+   `SESSION_DRIVER=array`). Fill in `APP_KEY`, the **same MySQL credentials the old site uses**,
+   and `APP_URL`. Keep `APP_DEBUG=false` on the server, or errors expose paths and stack traces.
    Make `storage/` and `bootstrap/cache/` writable.
 4. Prepare the new web-root files locally: the contents of `public/` with the two
    `__DIR__.'/../...'` paths in `index.php` pointing at `prayer-v2/`.
@@ -72,3 +75,12 @@ new migration does nothing when the prayer columns already exist.
 Restore the backed-up web-root files and switch PHP back to the old version. The database was
 never changed, so there is nothing to undo there. Keep the backup and the old app folder until
 the new site has run cleanly for a day.
+
+## Files in `storage/`
+
+- `storage/framework/views/`: compiled Blade templates, a handful of files.
+- `storage/framework/cache/data/`: rate-limit counters (60 requests/minute per IP), one small file
+  per client per minute. Laravel does not delete expired ones, so clear this folder now and then on
+  shared hosting. `CACHE_STORE=database` (with a cache table) avoids the files if inode limits bite.
+- `storage/logs/`: one file per day (`LOG_STACK=daily`), errors only. Delete old ones occasionally.
+- Sessions are unused, so `SESSION_DRIVER=array` writes no session files.

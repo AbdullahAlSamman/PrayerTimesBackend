@@ -23,6 +23,6 @@ Laravel 13 backend for the Prayer Times Android app (PHP ^8.3, MySQL 8.0): a rea
 ## Gotchas
 
 - **The real schema comes from an external SQL dump (not in git).** Migrations only create `id` + timestamps, then add any missing prayer columns (`sDate`, `mDate`, `fajer`, `sunrise`, `duhr`, `asr`, `maghrib`, `isha`) as nullable strings. That second migration is a no-op on production; do not make it alter existing columns.
-- Sanctum/auth, sessions, cache and queues are unused (`.env.example` uses file/sync drivers so no extra tables are needed). The old stock `/api/user` route was removed.
+- Sanctum/auth, sessions, cache and queues are unused (`.env.example` is production-safe: debug off, daily error-only logs, array sessions, file cache, sync queue, so no extra tables are needed; set `APP_ENV=local`/`APP_DEBUG=true` for local work). The old stock `/api/user` route was removed.
 - `config/site.php` values marked TODO are placeholders pending real app details; the privacy page is a draft.
 - Default branch is `develop`; features are merged via merge requests (GitLab-style).
